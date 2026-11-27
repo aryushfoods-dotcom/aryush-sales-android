@@ -9,32 +9,54 @@ jobs:
   build-android:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Unpack ZIP if needed
+      - name: Checkout Repo
+        uses: actions/checkout@v4
+
+      - name: Find and Unpack ZIP
         run: |
           if [ ! -f "settings.gradle.kts" ]; then
-            unzip -o Aryush-Sales-Desk-Android-v102.zip -d .
+            ZIP_FILE=$(find . -maxdepth 2 -type f -iname "*.zip" | head -n 1)
+            if [ -z "$ZIP_FILE" ]; then
+              echo "ERROR: Repo mein koi .zip file nahi mili!"
+              ls -la
+              exit 1
+            fi
+            echo "Extracting: $ZIP_FILE"
+            unzip -o "$ZIP_FILE" -d .
           fi
-      - uses: actions/setup-java@v4
+          ls -la
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-      - name: Build Signed APK & AAB
-        run: gradle assembleRelease bundleRelease --no-daemon --stacktrace
-      - name: Prepare Outputs
+
+      - name: Accept Android SDK Licenses
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+
+      - name: Install Gradle 8.9 & Build Signed APK
+        run: |
+          curl -sSL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o /tmp/gradle.zip
+          unzip -q -o /tmp/gradle.zip -d /tmp
+          /tmp/gradle-8.9/bin/gradle assembleRelease bundleRelease --no-daemon --stacktrace
+
+      - name: Prepare Output APK & AAB
         run: |
           mkdir -p release-output
           cp app/build/outputs/apk/release/app-release.apk release-output/Aryush-Sales-Desk-v102-PRO.apk
           cp app/build/outputs/bundle/release/app-release.aab release-output/Aryush-Sales-Desk-v102-PRO.aab
-      - uses: actions/upload-artifact@v4
+          ls -lh release-output/
+
+      - name: Upload Signed APK
+        uses: actions/upload-artifact@v4
         with:
           name: Aryush-Sales-Desk-APK
           path: release-output/Aryush-Sales-Desk-v102-PRO.apk
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload Play Store AAB
+        uses: actions/upload-artifact@v4
         with:
           name: Aryush-Sales-Desk-PlayStore-AAB
           path: release-output/Aryush-Sales-Desk-v102-PRO.aab
